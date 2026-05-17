@@ -18,8 +18,6 @@ impl Response {
         ans.extend_from_slice(b"\r\n");
         ans.extend_from_slice(b"\r\n");
 
-        println!("response: {}", String::from_utf8_lossy(&ans));
-
         ans
     }
 }
