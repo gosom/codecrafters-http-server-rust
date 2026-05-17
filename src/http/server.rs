@@ -29,7 +29,7 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
 
     let resp = match req.method {
         super::request::Method::Get => match req.path {
-            "/index.html" => Response::new(Status::Ok),
+            "/" | "/index.html" => Response::new(Status::Ok),
             _ => Response::new(Status::NotFound),
         },
     };
