@@ -1,5 +1,6 @@
+use super::request::Request;
 use super::response::{Response, Status};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::TcpListener;
 
 pub fn start(listen_addr: &str) {
@@ -10,14 +11,31 @@ pub fn start(listen_addr: &str) {
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
-                let resp = Response::new(Status::Ok);
-                send_response(&resp, &mut stream).unwrap();
+                if let Err(e) = handle_connection(&mut stream) {
+                    println!("error: {}", e);
+                }
             }
             Err(e) => {
                 println!("error: {}", e);
             }
         }
     }
+}
+
+fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
+    let mut buf = [0; 1024];
+    let n = stream.read(&mut buf)?;
+    let req = Request::try_from(&buf[..n]).unwrap();
+
+    let resp = match req.method {
+        super::request::Method::Get => match req.path {
+            "/index.html" => Response::new(Status::Ok),
+            _ => Response::new(Status::NotFound),
+        },
+    };
+    send_response(&resp, stream)?;
+
+    Ok(())
 }
 
 fn send_response(resp: &Response, stream: &mut std::net::TcpStream) -> std::io::Result<()> {
