@@ -1,19 +1,24 @@
 use super::request::{Method, Request};
 use super::response::{Response, Status};
+use std::fs;
 use std::io::{BufRead, BufReader, Error, ErrorKind};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::thread;
 
-pub fn start(listen_addr: &str) {
+pub fn start(listen_addr: &str, directory: std::path::PathBuf) {
     println!("Starting server on {}", listen_addr);
 
     let listener = TcpListener::bind(listen_addr).unwrap();
 
+    let base_dir = Arc::new(directory);
+
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
+                let base_dir = Arc::clone(&base_dir);
                 thread::spawn(move || {
-                    if let Err(e) = handle_connection(&mut stream) {
+                    if let Err(e) = handle_connection(&mut stream, base_dir.as_ref()) {
                         println!("error: {}", e);
                     }
                 });
@@ -25,7 +30,10 @@ pub fn start(listen_addr: &str) {
     }
 }
 
-fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
+fn handle_connection(
+    stream: &mut std::net::TcpStream,
+    directory: &std::path::Path,
+) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
     let mut req_buf = Vec::new();
 
@@ -58,6 +66,18 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
             "/user-agent" => {
                 let user_agent = req.headers.get("user-agent").map_or("", |s| s.as_str());
                 body = Some(user_agent.as_bytes().to_vec());
+            }
+            path if path.starts_with("/files/") => {
+                let file_path = &path["/files/".len()..];
+                if file_path.contains("..") {
+                    resp.set_status(Status::NotFound);
+                } else {
+                    let fpath = directory.join(file_path);
+                    match fs::read(&fpath) {
+                        Ok(contents) => body = Some(contents),
+                        Err(_) => resp.set_status(Status::NotFound),
+                    }
+                }
             }
             path => match path.strip_prefix("/echo/") {
                 Some(data) => body = Some(data.as_bytes().to_vec()),
