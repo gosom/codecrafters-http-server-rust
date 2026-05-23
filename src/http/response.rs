@@ -1,24 +1,70 @@
-pub struct Response {
-    pub status: Status,
+use std::io::Write;
+
+pub struct Response<'a> {
+    status: Status,
+    stream: &'a mut std::net::TcpStream,
+    status_written: bool,
 }
 
-impl Response {
-    pub fn new(status: Status) -> Self {
-        Self { status }
+impl<'a> Response<'a> {
+    pub fn new(stream: &'a mut std::net::TcpStream) -> Self {
+        Self {
+            status: Status::Ok,
+            stream,
+            status_written: false,
+        }
     }
 
-    pub fn to_bytes(&self) -> Vec<u8> {
+    pub fn set_status(&mut self, status: Status) {
+        self.status = status;
+    }
+
+    pub fn write_header(&mut self, key: &str, value: &str) -> std::io::Result<()> {
+        self.write_status_line()?;
+
+        self.stream.write_all(key.as_bytes())?;
+        self.stream.write_all(b": ")?;
+        self.stream.write_all(value.as_bytes())?;
+        self.stream.write_all(b"\r\n")?;
+
+        Ok(())
+    }
+
+    pub fn write(&mut self, body: Option<&[u8]>) -> std::io::Result<()> {
+        if !self.status_written {
+            self.write_status_line()?;
+        }
+
+        self.write_header("Content-Type", "text/plain")?;
+
+        if let Some(body) = body {
+            let content_length = body.len().to_string();
+            self.write_header("Content-Length", &content_length)?;
+
+            self.stream.write_all(b"\r\n")?;
+            self.stream.write_all(body)?;
+        }
+
+        Ok(())
+    }
+
+    fn write_status_line(&mut self) -> std::io::Result<()> {
+        if self.status_written {
+            return Ok(());
+        }
+
         let mut ans = Vec::new();
 
-        // status line
         ans.extend_from_slice(b"HTTP/1.1 ");
         ans.extend_from_slice(self.status.code().to_string().as_bytes());
         ans.extend_from_slice(b" ");
         ans.extend_from_slice(self.status.reason().as_bytes());
         ans.extend_from_slice(b"\r\n");
-        ans.extend_from_slice(b"\r\n");
 
-        ans
+        self.stream.write_all(&ans)?;
+        self.status_written = true;
+
+        Ok(())
     }
 }
 

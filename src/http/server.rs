@@ -1,6 +1,6 @@
-use super::request::Request;
+use super::request::{Method, Request};
 use super::response::{Response, Status};
-use std::io::{BufRead, BufReader, Error, ErrorKind, Write};
+use std::io::{BufRead, BufReader, Error, ErrorKind};
 use std::net::TcpListener;
 
 pub fn start(listen_addr: &str) {
@@ -45,19 +45,21 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
     let req = Request::try_from(req_buf.as_slice())
         .map_err(|_| Error::new(ErrorKind::InvalidData, "invalid HTTP request"))?;
 
-    let resp = match req.method {
-        super::request::Method::Get => match req.path {
-            "/" | "/index.html" => Response::new(Status::Ok),
-            _ => Response::new(Status::NotFound),
+    let mut resp = Response::new(reader.into_inner());
+
+    let mut body: Option<Vec<u8>> = None;
+
+    match req.method {
+        Method::Get => match req.path {
+            "/" | "/index.html" => {}
+            path => match path.strip_prefix("/echo/") {
+                Some(data) => body = Some(data.as_bytes().to_vec()),
+                _ => resp.set_status(Status::NotFound),
+            },
         },
-    };
-    send_response(&resp, reader.into_inner())?;
+    }
 
-    Ok(())
-}
+    resp.write(body.as_deref())?;
 
-fn send_response(resp: &Response, stream: &mut std::net::TcpStream) -> std::io::Result<()> {
-    stream.write_all(&resp.to_bytes())?;
-    stream.flush()?;
     Ok(())
 }
