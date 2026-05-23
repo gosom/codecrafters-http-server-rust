@@ -35,7 +35,6 @@ impl<'a> Response<'a> {
             self.write_status_line()?;
         }
 
-        self.write_header("Content-Type", "text/plain")?;
         match body {
             Some(body) => {
                 let content_length = body.len().to_string();

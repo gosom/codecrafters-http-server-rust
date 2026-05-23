@@ -60,6 +60,8 @@ fn handle_connection(
 
     let mut body: Option<Vec<u8>> = None;
 
+    let mut content_type = "text/plain";
+
     match req.method {
         Method::Get => match req.path {
             "/" | "/index.html" => {}
@@ -74,7 +76,10 @@ fn handle_connection(
                 } else {
                     let fpath = directory.join(file_path);
                     match fs::read(&fpath) {
-                        Ok(contents) => body = Some(contents),
+                        Ok(contents) => {
+                            body = Some(contents);
+                            content_type = "application/octet-stream";
+                        }
                         Err(_) => resp.set_status(Status::NotFound),
                     }
                 }
@@ -86,6 +91,7 @@ fn handle_connection(
         },
     }
 
+    resp.write_header("Content-Type", content_type)?;
     resp.write(body.as_deref())?;
 
     Ok(())
