@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::{convert::TryFrom, str};
 
 pub struct Request<'a> {
     pub method: Method,
     pub path: &'a str,
+    pub headers: HashMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -14,23 +16,43 @@ impl<'a> TryFrom<&'a [u8]> for Request<'a> {
     type Error = ();
 
     fn try_from(value: &'a [u8]) -> Result<Self, Self::Error> {
-        let line_end = value.windows(2).position(|w| w == b"\r\n").ok_or(())?;
-        let mut parts = value[..line_end].splitn(3, |b| *b == b' ');
+        let request = str::from_utf8(value).map_err(|_| ())?;
+
+        let mut lines = request.lines();
+
+        let request_line = lines.next().ok_or(())?;
+        let mut parts = request_line.splitn(3, ' ');
 
         let method = parts.next().ok_or(())?.try_into()?;
-        let path = str::from_utf8(parts.next().ok_or(())?).map_err(|_| ())?;
+        let path = parts.next().ok_or(())?;
         parts.next().ok_or(())?;
 
-        Ok(Request { method, path })
+        let mut headers = HashMap::new();
+
+        for line in lines {
+            if line.is_empty() {
+                break;
+            }
+
+            let (key, value) = line.split_once(':').ok_or(())?;
+
+            headers.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
+        }
+
+        Ok(Request {
+            method,
+            path,
+            headers,
+        })
     }
 }
 
-impl TryFrom<&[u8]> for Method {
+impl TryFrom<&str> for Method {
     type Error = ();
 
-    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value {
-            b"GET" => Ok(Method::Get),
+            "GET" => Ok(Method::Get),
             _ => Err(()),
         }
     }
