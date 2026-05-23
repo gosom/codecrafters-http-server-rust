@@ -76,12 +76,14 @@ impl<'a> Response<'a> {
 pub enum Status {
     Ok,
     NotFound,
+    Created,
 }
 
 impl Status {
     pub fn code(&self) -> u16 {
         match self {
             Status::Ok => 200,
+            Status::Created => 201,
             Status::NotFound => 404,
         }
     }
@@ -89,6 +91,7 @@ impl Status {
     pub fn reason(&self) -> &str {
         match self {
             Status::Ok => "OK",
+            Status::Created => "Created",
             Status::NotFound => "Not Found",
         }
     }

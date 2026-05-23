@@ -1,7 +1,7 @@
 use super::request::{Method, Request};
 use super::response::{Response, Status};
 use std::fs;
-use std::io::{BufRead, BufReader, Error, ErrorKind};
+use std::io::{BufRead, BufReader, Error, ErrorKind, copy};
 use std::net::TcpListener;
 use std::sync::Arc;
 use std::thread;
@@ -56,13 +56,33 @@ fn handle_connection(
     let req = Request::try_from(req_buf.as_slice())
         .map_err(|_| Error::new(ErrorKind::InvalidData, "invalid HTTP request"))?;
 
-    let mut resp = Response::new(reader.into_inner());
-
+    let mut status = Status::Ok;
     let mut body: Option<Vec<u8>> = None;
 
     let mut content_type = "text/plain";
 
     match req.method {
+        Method::Post => match req.path {
+            path if path.starts_with("/files/") => {
+                let file_path = &path["/files/".len()..];
+                if file_path.contains("..") {
+                    status = Status::NotFound;
+                } else {
+                    let fpath = directory.join(file_path);
+                    match fs::File::create(&fpath) {
+                        Ok(mut file) => {
+                            let mut req_body = req.body(&mut reader);
+                            match copy(&mut req_body, &mut file) {
+                                Ok(_) => status = Status::Created,
+                                Err(_) => status = Status::NotFound,
+                            }
+                        }
+                        Err(_) => status = Status::NotFound,
+                    }
+                }
+            }
+            _ => status = Status::NotFound,
+        },
         Method::Get => match req.path {
             "/" | "/index.html" => {}
             "/user-agent" => {
@@ -72,7 +92,7 @@ fn handle_connection(
             path if path.starts_with("/files/") => {
                 let file_path = &path["/files/".len()..];
                 if file_path.contains("..") {
-                    resp.set_status(Status::NotFound);
+                    status = Status::NotFound;
                 } else {
                     let fpath = directory.join(file_path);
                     match fs::read(&fpath) {
@@ -80,17 +100,19 @@ fn handle_connection(
                             body = Some(contents);
                             content_type = "application/octet-stream";
                         }
-                        Err(_) => resp.set_status(Status::NotFound),
+                        Err(_) => status = Status::NotFound,
                     }
                 }
             }
             path => match path.strip_prefix("/echo/") {
                 Some(data) => body = Some(data.as_bytes().to_vec()),
-                _ => resp.set_status(Status::NotFound),
+                _ => status = Status::NotFound,
             },
         },
     }
 
+    let mut resp = Response::new(reader.into_inner());
+    resp.set_status(status);
     resp.write_header("Content-Type", content_type)?;
     resp.write(body.as_deref())?;
 
