@@ -52,7 +52,7 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> std::io::Result<()> {
     match req.method {
         Method::Get => match req.path {
             "/" | "/index.html" => {}
-            "/user_agent" => {
+            "/user-agent" => {
                 let user_agent = req.headers.get("user-agent").map_or("", |s| s.as_str());
                 body = Some(user_agent.as_bytes().to_vec());
             }
