@@ -3,7 +3,7 @@ use clap::Parser;
 
 #[derive(Parser)]
 struct Cli {
-    #[arg(long)]
+    #[arg(long, default_value = "/tmp")]
     directory: std::path::PathBuf,
 }
 
