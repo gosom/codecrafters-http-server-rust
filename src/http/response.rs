@@ -36,13 +36,19 @@ impl<'a> Response<'a> {
         }
 
         self.write_header("Content-Type", "text/plain")?;
+        match body {
+            Some(body) => {
+                let content_length = body.len().to_string();
+                self.write_header("Content-Length", &content_length)?;
 
-        if let Some(body) = body {
-            let content_length = body.len().to_string();
-            self.write_header("Content-Length", &content_length)?;
+                self.stream.write_all(b"\r\n")?;
+                self.stream.write_all(body)?;
+            }
 
-            self.stream.write_all(b"\r\n")?;
-            self.stream.write_all(body)?;
+            _ => {
+                self.write_header("Content-Length", "0")?;
+                self.stream.write_all(b"\r\n")?;
+            }
         }
 
         Ok(())
