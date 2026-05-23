@@ -2,6 +2,7 @@ use super::request::{Method, Request};
 use super::response::{Response, Status};
 use std::io::{BufRead, BufReader, Error, ErrorKind};
 use std::net::TcpListener;
+use std::thread;
 
 pub fn start(listen_addr: &str) {
     println!("Starting server on {}", listen_addr);
@@ -11,9 +12,11 @@ pub fn start(listen_addr: &str) {
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
-                if let Err(e) = handle_connection(&mut stream) {
-                    println!("error: {}", e);
-                }
+                thread::spawn(move || {
+                    if let Err(e) = handle_connection(&mut stream) {
+                        println!("error: {}", e);
+                    }
+                });
             }
             Err(e) => {
                 println!("error: {}", e);
